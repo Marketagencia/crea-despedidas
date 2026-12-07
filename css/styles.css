@@ -448,6 +448,12 @@ body { margin: 0; min-height: 100vh; }
   100% { opacity: 0; transform: translateY(16px); }
 }
 
+/* El titular no debe quedar tapado por el sello fijo "Premio seguro" (arriba a la derecha).
+   Por debajo de 640px el titular empieza bajo el sello; por encima de 1535px queda hueco. */
+@media (min-width: 640px) and (max-width: 1535px) {
+  #inicio h1 { padding-right: 104px; }
+}
+
 /* Tira de fotos flotante en el hueco derecho del hero: difuminada en los
    cuatro bordes (mask) para que se funda con el fondo en vez de recortarse. */
 .hero-marquee { display: none; }

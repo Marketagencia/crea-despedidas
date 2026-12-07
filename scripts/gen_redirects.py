@@ -9,6 +9,10 @@ Genera redirects.conf (301) para las URLs antiguas de WordPress:
    dentro del contenido ya migrado de los artículos (detectadas escaneando
    blog/*/index.html) -> redirigen a la página nueva equivalente.
 
+3. Artículos fusionados o renombrados (scripts/blog_redirects.json -> "blog"):
+   /<viejo> y /blog/<viejo>/ -> /blog/<nuevo>/, sin cadenas.
+4. URLs antiguas con tráfico que daban 404 (blog_redirects.json -> "legacy").
+
 No requiere dependencias externas. Vuelve a ejecutarse cada vez que
 sync_blog.py traiga artículos nuevos, para mantener redirects.conf al día.
 
@@ -23,6 +27,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 BLOG_DIR = os.path.join(ROOT, "blog")
 MANIFEST_PATH = os.path.join(BLOG_DIR, "_data.json")
 OUT_PATH = os.path.join(ROOT, "redirects.conf")
+EXTRA_PATH = os.path.join(ROOT, "scripts", "blog_redirects.json")
 
 # Páginas de servicio/producto de la web antigua (WordPress) que siguen
 # enlazadas desde el contenido de los artículos migrados. Se añaden a mano
@@ -78,25 +83,44 @@ def main():
             print(f"  - {s}")
         print("Añádelos a SERVICE_MAP en scripts/gen_redirects.py si quieres redirigirlos.\n")
 
+    with open(EXTRA_PATH, encoding="utf-8") as f:
+        extra = json.load(f)
+
+    # origen -> destino. nginx no arranca si hay dos "location =" iguales,
+    # por eso se acumula en un dict y gana la primera regla.
+    rules = {}
+
+    def add(origin, dest):
+        rules.setdefault(origin, dest)
+
+    for slug in blog_slugs:
+        add(f"/{slug}", f"/blog/{slug}/")
+        add(f"/{slug}/", f"/blog/{slug}/")
+    for old, new in sorted(extra["blog"].items()):
+        if old in blog_slugs_set:
+            continue  # esa URL vuelve a ser un artículo real
+        if new not in blog_slugs_set:
+            raise SystemExit(f"blog_redirects.json: el destino '{new}' no existe")
+        for origin in (f"/{old}", f"/{old}/", f"/blog/{old}", f"/blog/{old}/"):
+            add(origin, f"/blog/{new}/")
+    for slug, dest in sorted({**extra["legacy"], **SERVICE_MAP}.items()):
+        add(f"/{slug}", dest)
+        add(f"/{slug}/", dest)
+
     lines = [
         "# Generado por scripts/gen_redirects.py — NO editar a mano, se sobrescribe.",
-        "# Redirecciones 301 de URLs antiguas de WordPress (creadespedidas.com) a la web nueva.",
+        "# Redirecciones 301 a las URLs actuales de la web.",
         "",
-        "# --- Artículos del blog: /<slug> -> /blog/<slug>/ ---",
     ]
-    for slug in blog_slugs:
-        lines.append(f"location = /{slug} {{ return 301 /blog/{slug}/; }}")
-
-    lines.append("")
-    lines.append("# --- Páginas de servicio/producto antiguas -> página nueva equivalente ---")
-    for slug, dest in sorted(SERVICE_MAP.items()):
-        lines.append(f"location = /{slug} {{ return 301 {dest}; }}")
+    for origin, dest in rules.items():
+        args = "" if "#" in dest else "$is_args$args"
+        lines.append(f"location = {origin} {{ return 301 {dest}{args}; }}")
 
     lines.append("")
     with open(OUT_PATH, "w", encoding="utf-8") as f:
         f.write("\n".join(lines))
 
-    print(f"Escrito {OUT_PATH}: {len(blog_slugs)} redirecciones de blog + {len(SERVICE_MAP)} de servicio.")
+    print(f"Escrito {OUT_PATH}: {len(rules)} redirecciones.")
 
 
 if __name__ == "__main__":

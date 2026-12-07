@@ -28,6 +28,9 @@ STATIC_PAGES = [
     ("/alojamientos-despedidas-valencia/", "monthly", "0.8"),
     ("/traslados-valencia/", "monthly", "0.8"),
     ("/blog/", "daily", "0.8"),
+    ("/politica-privacidad/", "yearly", "0.2"),
+    ("/politica-cookies/", "yearly", "0.2"),
+    ("/aviso-legal/", "yearly", "0.2"),
 ]
 
 
